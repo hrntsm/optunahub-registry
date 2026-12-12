@@ -6,6 +6,7 @@ import warnings
 import optuna
 from optuna.samplers._base import _CONSTRAINTS_KEY
 from optuna.trial import FrozenTrial
+from optuna.trial import Trial
 import optunahub
 import pytest
 
@@ -67,3 +68,54 @@ def test_constraints_func_nan() -> None:
     assert all(0 <= x <= 1 for x in trials[0].params.values())  # The params are normal.
     assert trials[0].values == list(trials[0].params.values())  # The values are normal.
     assert trials[0].system_attrs[_CONSTRAINTS_KEY] is None  # None is set for constraints.
+
+
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires Optuna 5")
+def test_named_constraints() -> None:
+    sampler = CARBOSampler(
+        seed=1,
+        n_startup_trials=5,
+        deterministic_objective=True,
+        n_local_search=8,
+        input_noise_rads={"x": 0.01},
+    )
+    study = optuna.create_study(sampler=sampler)
+    for x in (0.05, 0.25, 0.5, 0.75, 0.90):
+        study.enqueue_trial({"x": x})
+
+    def objective(trial: Trial) -> float:
+        x = trial.suggest_float("x", 0.0, 1.0)
+        constraints = {"lower": 0.65 - x, "upper": x - 0.95}
+        for name in sorted(constraints, reverse=bool(trial.number % 2)):
+            trial.set_constraint(name, constraints[name])
+        return x
+
+    study.optimize(objective, n_trials=6)
+    assert 0.65 <= study.trials[-1].params["x"] <= 0.95
+    assert 0.65 <= sampler.get_robust_trial(study).params["x"] <= 0.95
+
+
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires Optuna 5")
+def test_explicit_constraints_take_precedence() -> None:
+    sampler = CARBOSampler(
+        n_local_search=8, input_noise_rads={"x": 0.01}, constraints_func=lambda _: (1.0,)
+    )
+    study = optuna.create_study(sampler=sampler)
+    trial = study.ask()
+    trial.set_constraint("limit", -1.0)
+    study.tell(trial, 0.0)
+    assert study.trials[0].constraints == {"limit": -1.0}
+
+
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires Optuna 5")
+def test_inconsistent_constraint_names() -> None:
+    sampler = CARBOSampler(n_local_search=8, input_noise_rads={"x": 0.01}, n_startup_trials=2)
+    study = optuna.create_study(sampler=sampler)
+    for name in ("lower", "upper"):
+        trial = study.ask()
+        x = trial.suggest_float("x", 0.0, 1.0)
+        trial.set_constraint(name, -1.0)
+        study.tell(trial, x)
+
+    with pytest.raises(ValueError, match="constraint names"):
+        study.ask().suggest_float("x", 0.0, 1.0)

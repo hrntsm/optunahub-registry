@@ -44,7 +44,7 @@ class cTPESampler(TPESampler):
         use_min_bandwidth_discrete: bool = True,
         constraints_func: Callable[[FrozenTrial], Sequence[float]] | None = None,
     ):
-        if constraints_func is None:
+        if constraints_func is None and not hasattr(FrozenTrial, "constraints"):
             raise ValueError(
                 f"{self.__class__.__name__} must take constraints_func, but got None."
             )
@@ -129,13 +129,33 @@ class cTPESampler(TPESampler):
 
         return mpes_below, mpes_above, quantiles
 
+    def _get_constraint_values(self, trials: list[FrozenTrial]) -> np.ndarray:
+        names: list[str] = []
+        rows = []
+        for trial in trials:
+            constraints = getattr(trial, "constraints", None)
+            if not constraints and self._constraints_func is not None:
+                # Optuna 4 and externally added trials may have no stored constraint mapping.
+                constraints = {str(i): c for i, c in enumerate(self._constraints_func(trial))}
+            if not constraints:
+                raise ValueError(f"Trial {trial.number} has no constraints for c-TPE.")
+            current_names = sorted(constraints)
+            if not names:
+                names = current_names
+            elif current_names != names:
+                raise ValueError(
+                    f"Trial {trial.number} has different constraint names. "
+                    f"Expected {names}, got {current_names}."
+                )
+            rows.append([constraints[name] for name in names])
+        return np.asarray(rows, dtype=float).reshape(len(trials), len(names))
+
     def _sample(
         self, study: Study, trial: FrozenTrial, search_space: dict[str, BaseDistribution]
     ) -> dict[str, Any]:
         self._warning_multi_objective_for_ctpe(study)
         trials = study._get_trials(deepcopy=False, states=(TrialState.COMPLETE,), use_cache=True)
-        assert self._constraints_func is not None
-        constraints_vals = np.asarray([self._constraints_func(t) for t in trials])
+        constraints_vals = self._get_constraint_values(trials)
         (mpes_below, mpes_above, quantiles) = (
             self._build_parzen_estimators_for_constraints_and_get_quantiles(
                 trials, study, search_space, constraints_vals

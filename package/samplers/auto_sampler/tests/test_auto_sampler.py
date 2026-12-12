@@ -385,6 +385,26 @@ def test_choose_cmaes_for_1d() -> None:
     ] * n_trials_of_cmaes == sampler_names
 
 
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires Optuna 5")
+@pytest.mark.parametrize(
+    ("count", "constrained", "expected"),
+    [(249, True, "GPSampler"), (250, True, "TPESampler"), (250, False, "CmaEsSampler")],
+)
+def test_single_objective_gp_budget(count: int, constrained: bool, expected: str) -> None:
+    study = optuna.create_study(sampler=AutoSampler(seed=42))
+    for i in range(count):
+        study.add_trial(
+            optuna.trial.create_trial(
+                params={"x": i / count},
+                distributions={"x": FloatDistribution(0, 1)},
+                value=i / count,
+                constraints={"limit": 0.0} if constrained else None,
+            )
+        )
+    trial = study.ask()
+    assert study.trials[trial.number].system_attrs["auto:sampler"] == expected
+
+
 def test_choose_for_single_objective_with_constraints() -> None:
     n_trials_of_tpe = 100
     n_trials_before_tpe = 20

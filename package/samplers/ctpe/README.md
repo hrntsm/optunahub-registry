@@ -3,7 +3,7 @@ author: Shuhei Watanabe
 title: 'c-TPE: Tree-structured Parzen Estimator with Inequality Constraints for Expensive Hyperparameter Optimization'
 description: 'The optimizer that reproduces the algorithm described in the paper `c-TPE: Tree-structured Parzen Estimator with Inequality Constraints for Expensive Hyperparameter Optimization`.'
 tags: [sampler, tpe, c-tpe, paper, research]
-optuna_versions: [v4.8.0]
+optuna_versions: [4.8.0, 5.1.0]
 license: MIT License
 ---
 
@@ -25,7 +25,10 @@ The performance was verified, c.f. [#177](https://github.com/optuna/optunahub-re
 - cTPESampler
 
 Although most arguments in [`TPESampler`](https://optuna.readthedocs.io/en/stable/reference/samplers/generated/optuna.samplers.TPESampler.html) are also available for `cTPESampler`, the original paper uses the default arguments of this sampler.
-However, `constraints_func` must be provided to use this sampler.
+With Optuna 5.0 or later, call `trial.set_constraint(name, value)` for each constraint in the objective.
+Use the same constraint names on every completed trial. The order may vary.
+For Optuna 4, pass `constraints_func` to the sampler as shown below.
+On Optuna 5, stored constraints take precedence over the callback.
 For the reproducibility purpose, please set a fixed `seed`.
 Please refer to [the documentation of CustomizableTPESampler](https://hub.optuna.org/samplers/tpe_tutorial/) for more details of the other arguments such as `bandwidth_strategy` and `b_magic_exponent`.
 
@@ -75,6 +78,21 @@ study = optuna.create_study(sampler=sampler)
 study.optimize(objective, n_trials=30)
 print(study.best_trials)
 
+```
+
+With Optuna 5.0 or later, the same optimization can use named constraints without a callback.
+
+```python
+def objective(trial: optuna.Trial) -> float:
+    x = trial.suggest_float("x", 0.0, 2 * np.pi)
+    y = trial.suggest_float("y", 0.0, 2 * np.pi)
+    trial.set_constraint("c", float(np.sin(x) * np.sin(y) + 0.95))
+    return float(np.sin(x) + y)
+
+
+sampler = optunahub.load_module(package="samplers/ctpe").cTPESampler()
+study = optuna.create_study(sampler=sampler)
+study.optimize(objective, n_trials=30)
 ```
 
 ### Bibtex
