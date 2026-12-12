@@ -12,8 +12,8 @@ jobs:
   test-optunahub-web-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       - name: Clone optunahub-web
@@ -21,14 +21,14 @@ jobs:
       - name: Create optuna-registry under optunahub-web
         run: mkdir optunahub-web/optunahub-registry
       - name: Clone optuna-registry under optunahub-web
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: optunahub-web/optunahub-registry
       - name: Install dependencies of optunahub-web
         working-directory: ./optunahub-web
         run: pip install -r requirements.txt
       - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v3
+        uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3.3.0
         with:
           hugo-version: '0.124.1'
       - name: Build optunahub-web
