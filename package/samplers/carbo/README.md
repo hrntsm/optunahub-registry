@@ -3,7 +3,7 @@ author: Optuna Team
 title: Constrained robust Bayesian optimization of expensive noisyblack-box functions with guaranteed regret bounds (CARBO)
 description: Constrained Bayesian optimization with input uncertainties
 tags: [sampler, bo, bayesian-optimization, constrained-optimization, carbo]
-optuna_versions: [4.4.0]
+optuna_versions: [4.4.0, 5.1.0]
 license: MIT License
 ---
 
@@ -21,13 +21,13 @@ The algorithm details are described in the `Others` section.
     Sampler used when `sample_independent` is called.
   - `n_startup_trials`: Number of initial trials.
   - `deterministic_objective`: Whether the objective function is deterministic or not. If `True`, the sampler will fix the noise variance of the surrogate model to the minimum value (slightly above 0 to ensure numerical stability).
-  - `constraints_func`: An optional function that computes the objective constraints. It must take a `optuna.trial.FrozenTrial` and return the constraints. The return value must be a sequence of `float` s. A value strictly larger than 0 means that a constraints is violated. A value equal to or smaller than 0 is considered feasible. If `constraints_func` returns more than one value for a trial, that trial is considered feasible if and only if all values are equal to 0 or smaller. The `constraints_func` will be evaluated after each successful trial. The function won't be called when trials fail or are pruned, but this behavior is subject to change in future releases. Currently, the `constraints_func` option is not supported for multi-objective optimization.
+  - `constraints_func`: Optional callback returning a sequence of constraint values for a `FrozenTrial`. On Optuna 5 and later, you can instead call `trial.set_constraint(name, value)` in the objective. Explicit constraints take precedence over the callback. Use the same constraint names for all completed trials, in any order. A trial is feasible when all values are at most zero.
   - `rho`: The mix up coefficient for the acquisition function. If this value is large, the parameter suggestion puts more priority on constraints.
   - `beta`: The coefficient for LCB and UCB. If this value is large, the parameter suggestion becomes more pessimistic, meaning that the search is inclined to explore more.
   - `input_noise_rads`: The input noise ranges for each parameter. For example, when `{"x": 0.1, "y": 0.2}`, the sampler assumes that +/- 0.1 is acceptable for `x` and +/- 0.2 is acceptable for `y`. This determines `W(theta)`.
   - `const_noisy_param_names`: The list of parameters determined externally rather than being decision variables. For these parameters, `suggest_float` samples random values instead of searching for values that optimize the objective function.
   - `n_local_search`: How many times the local search is performed.
-  - `nominal_ranges`: An optional dictionary to override nominal ranges for a subset of parameters. If a range is specified for a parameter, its nominal value is sampled from the given range instead of the range specified to `suggest_float`. This option is useful for avoiding clipping: if the noise range is +/- eps, specify \[L, U\] as a nominal range and specify \[L-eps, U+eps\] for `suggest_float`.
+  - `nominal_ranges`: An optional dictionary to override nominal ranges for a subset of parameters. If a range is specified for a parameter, its nominal value is sampled from the given range instead of the range specified to `suggest_float`. This option is useful for avoiding clipping: if the noise range is +/- eps, specify [L, U] as a nominal range and specify [L-eps, U+eps] for `suggest_float`.
 
 Note that because of the limitation of the algorithm, only non-conditional numerical parameters can be sampled by the MO-CMA-ES algorithm, and categorical and conditional parameters are handled by random search.
 

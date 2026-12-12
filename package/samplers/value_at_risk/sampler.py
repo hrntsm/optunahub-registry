@@ -87,9 +87,8 @@ class RobustGPSampler(BaseSampler):
             If ``constraints_func`` returns more than one value for a trial, that trial is
             considered feasible if and only if all values are equal to 0 or smaller.
 
-            The ``constraints_func`` will be evaluated after each successful trial.
-            The function won't be called when trials fail or are pruned, but this behavior is
-            subject to change in future releases.
+            The callback runs after successful trials without explicit constraints.
+            On Optuna 5 or newer, use ``trial.set_constraint(name, value)`` instead.
         warn_independent_sampling:
             If this is :obj:`True`, a warning message is emitted when
             the value of a parameter is sampled by using an independent sampler,
@@ -248,10 +247,14 @@ class RobustGPSampler(BaseSampler):
 
     def _get_constraints_acqf_args(
         self,
-        constraint_vals: np.ndarray,
+        trials: list[FrozenTrial],
         internal_search_space: gp_search_space.SearchSpace,
-        normalized_params: np.ndarray,
-    ) -> tuple[list[gp.GPRegressor], list[float]]:
+    ) -> tuple[list[gp.GPRegressor] | None, list[float] | None]:
+        constraint_vals = _get_constraint_vals(trials)
+        if constraint_vals is None:
+            return None, None
+
+        normalized_params = internal_search_space.get_normalized_params(trials)
         # NOTE(nabenabe): Flip the sign of constraints since they are always to be minimized.
         standardized_constraint_vals, means, stds = _standardize_values(-constraint_vals)
         if (
@@ -264,7 +267,6 @@ class RobustGPSampler(BaseSampler):
 
         is_categorical = internal_search_space.is_categorical
         constraints_gprs = []
-        constraints_threshold_list = []
         constraints_threshold_list = (-means / np.maximum(EPS, stds)).tolist()
         for i, vals in enumerate(standardized_constraint_vals.T):
             cache = (
@@ -508,32 +510,18 @@ class RobustGPSampler(BaseSampler):
         acqf: acqf_module.BaseAcquisitionFunc
         assert len(gprs_list) == 1
         internal_search_space = gp_search_space.SearchSpace(search_space)
-        if self._constraints_func is None:
-            acqf = self._get_value_at_risk(
-                # TODO: Replace mean with nei once NEI is implemented.
-                gprs_list[0],
-                internal_search_space,
-                search_space,
-                acqf_type=acqf_type,
-                const_noisy_param_values=const_noisy_param_values,
-            )
-        else:
-            constraint_vals, _ = _get_constraint_vals_and_feasibility(study, trials)
-            constr_gpr_list, constr_threshold_list = self._get_constraints_acqf_args(
-                constraint_vals,
-                internal_search_space,
-                internal_search_space.get_normalized_params(trials),
-            )
-            acqf = self._get_value_at_risk(
-                # TODO: Replace mean with nei once NEI is implemented.
-                gprs_list[0],
-                internal_search_space,
-                search_space,
-                acqf_type=acqf_type,
-                constraints_gpr_list=constr_gpr_list,
-                constraints_threshold_list=constr_threshold_list,
-                const_noisy_param_values=const_noisy_param_values,
-            )
+        constr_gpr_list, constr_threshold_list = self._get_constraints_acqf_args(
+            trials, internal_search_space
+        )
+        acqf = self._get_value_at_risk(
+            gprs_list[0],
+            internal_search_space,
+            search_space,
+            acqf_type=acqf_type,
+            constraints_gpr_list=constr_gpr_list,
+            constraints_threshold_list=constr_threshold_list,
+            const_noisy_param_values=const_noisy_param_values,
+        )
 
         normalized_param = self._optimize_acqf(acqf)
         # The normalized values of constant noise parameters are fixed at 0.5 during search
@@ -628,30 +616,18 @@ class RobustGPSampler(BaseSampler):
         )
 
         acqf: acqf_module.BaseAcquisitionFunc
-        if self._constraints_func is None:
-            acqf = self._get_value_at_risk(
-                gpr,
-                internal_search_space,
-                search_space,
-                acqf_type=acqf_type or self._acqf_type,
-                const_noisy_param_values=const_noisy_param_nominal_values or {},
-            )
-        else:
-            constraint_vals, _ = _get_constraint_vals_and_feasibility(study, trials)
-            constr_gpr_list, constr_threshold_list = self._get_constraints_acqf_args(
-                constraint_vals,
-                internal_search_space,
-                internal_search_space.get_normalized_params(trials),
-            )
-            acqf = self._get_value_at_risk(
-                gpr,
-                internal_search_space,
-                search_space,
-                acqf_type=acqf_type or self._acqf_type,
-                constraints_gpr_list=constr_gpr_list,
-                constraints_threshold_list=constr_threshold_list,
-                const_noisy_param_values=const_noisy_param_nominal_values or {},
-            )
+        constr_gpr_list, constr_threshold_list = self._get_constraints_acqf_args(
+            trials, internal_search_space
+        )
+        acqf = self._get_value_at_risk(
+            gpr,
+            internal_search_space,
+            search_space,
+            acqf_type=acqf_type or self._acqf_type,
+            constraints_gpr_list=constr_gpr_list,
+            constraints_threshold_list=constr_threshold_list,
+            const_noisy_param_values=const_noisy_param_nominal_values or {},
+        )
 
         best_idx = np.argmax(acqf.eval_acqf_no_grad(X_train)).item()
         return trials[best_idx]
@@ -713,23 +689,26 @@ class RobustGPSampler(BaseSampler):
         state: TrialState,
         values: Sequence[float] | None,
     ) -> None:
-        if self._constraints_func is not None:
+        if self._constraints_func is not None and not _get_constraints(trial):
             _process_constraints_after_trial(self._constraints_func, study, trial, state)
         self._independent_sampler.after_trial(study, trial, state, values)
 
 
-def _get_constraint_vals_and_feasibility(
-    study: Study, trials: list[FrozenTrial]
-) -> tuple[np.ndarray, np.ndarray]:
-    _constraint_vals = [
-        study._storage.get_trial_system_attrs(trial._trial_id).get(_CONSTRAINTS_KEY, ())
-        for trial in trials
-    ]
-    if any(len(_constraint_vals[0]) != len(c) for c in _constraint_vals):
-        raise ValueError("The number of constraints must be the same for all trials.")
+def _get_constraints(trial: FrozenTrial) -> dict[str, float]:
+    constraints = getattr(trial, "constraints", None)
+    if constraints is not None:
+        return constraints
+    # Optuna 4 stores positional constraints without a FrozenTrial.constraints property.
+    values = trial.system_attrs.get(_CONSTRAINTS_KEY) or ()
+    return {str(i): value for i, value in enumerate(values)}
 
-    constraint_vals = np.array(_constraint_vals)
-    assert len(constraint_vals.shape) == 2, "constraint_vals must be a 2d array."
-    is_feasible = np.all(constraint_vals <= 0, axis=1)
-    assert not isinstance(is_feasible, np.bool_), "MyPy Redefinition for NumPy v2.2.0."
-    return constraint_vals, is_feasible
+
+def _get_constraint_vals(trials: list[FrozenTrial]) -> np.ndarray | None:
+    constraints = [_get_constraints(trial) for trial in trials]
+    if any(c.keys() != constraints[0].keys() for c in constraints):
+        raise ValueError("The constraint names must be the same for all trials.")
+    if not constraints or not constraints[0]:
+        return None
+
+    names = sorted(constraints[0])
+    return np.array([[c[name] for name in names] for c in constraints])

@@ -131,9 +131,8 @@ class CARBOSampler(BaseSampler):
             If ``constraints_func`` returns more than one value for a trial, that trial is
             considered feasible if and only if all values are equal to 0 or smaller.
 
-            The ``constraints_func`` will be evaluated after each successful trial.
-            The function won't be called when trials fail or are pruned, but this behavior is
-            subject to change in future releases.
+            The callback runs after successful trials without explicit constraints.
+            On Optuna 5 or newer, use ``trial.set_constraint(name, value)`` instead.
         rho:
             The mix up coefficient for the acquisition function. If this value is large, the
             parameter suggestion puts more priority on constraints.
@@ -244,9 +243,7 @@ class CARBOSampler(BaseSampler):
             X_train, y_train, kernel_params=self._kernel_params_cache
         ).fit_kernel_params(self._log_prior, self._minimum_noise, self._deterministic)
         self._kernel_params_cache = gpr.kernel_params.clone()
-        constraint_vals = (
-            None if self._constraints_func is None else _get_constraint_vals(study, trials)
-        )
+        constraint_vals = _get_constraint_vals(trials)
         if constraint_vals is None:
             constraints_gpr_list = None
             constraints_threshold_list = None
@@ -457,19 +454,26 @@ class CARBOSampler(BaseSampler):
         state: TrialState,
         values: Sequence[float] | None,
     ) -> None:
-        if self._constraints_func is not None:
+        if self._constraints_func is not None and not _get_constraints(trial):
             _process_constraints_after_trial(self._constraints_func, study, trial, state)
         self._independent_sampler.after_trial(study, trial, state, values)
 
 
-def _get_constraint_vals(study: Study, trials: list[FrozenTrial]) -> np.ndarray:
-    _constraint_vals = [
-        study._storage.get_trial_system_attrs(trial._trial_id).get(_CONSTRAINTS_KEY, ())
-        for trial in trials
-    ]
-    if any(len(_constraint_vals[0]) != len(c) for c in _constraint_vals):
-        raise ValueError("The number of constraints must be the same for all trials.")
+def _get_constraints(trial: FrozenTrial) -> dict[str, float]:
+    constraints = getattr(trial, "constraints", None)
+    if constraints is not None:
+        return constraints
+    # Optuna 4 stores positional constraints without a FrozenTrial.constraints property.
+    values = trial.system_attrs.get(_CONSTRAINTS_KEY) or ()
+    return {str(i): value for i, value in enumerate(values)}
 
-    constraint_vals = np.array(_constraint_vals)
-    assert len(constraint_vals.shape) == 2, "constraint_vals must be a 2d array."
-    return constraint_vals
+
+def _get_constraint_vals(trials: list[FrozenTrial]) -> np.ndarray | None:
+    constraints = [_get_constraints(trial) for trial in trials]
+    if any(c.keys() != constraints[0].keys() for c in constraints):
+        raise ValueError("The constraint names must be the same for all trials.")
+    if not constraints or not constraints[0]:
+        return None
+
+    names = sorted(constraints[0])
+    return np.array([[c[name] for name in names] for c in constraints])
