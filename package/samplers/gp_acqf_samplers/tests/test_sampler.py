@@ -110,6 +110,26 @@ def test_multi_objective_fallback(cls: type[BaseSampler]) -> None:
     assert all(t.state == optuna.trial.TrialState.COMPLETE for t in study.trials)
 
 
+@pytest.mark.skipif(not hasattr(optuna.Trial, "set_constraint"), reason="Requires Optuna 5")
+@pytest.mark.parametrize("cls", [GPPISampler, GPUCBSampler, GPTSSampler])
+def test_named_constraints_use_constrained_gp(cls: type[BaseSampler]) -> None:
+    def objective(trial: optuna.Trial) -> float:
+        x = trial.suggest_float("x", 0, 1)
+        trial.set_constraint("limit", 0.65 - x)
+        return x
+
+    def suggest(sampler: BaseSampler) -> float:
+        study = optuna.create_study(sampler=sampler)
+        for x in [0.1, 0.3, 0.6, 0.9]:
+            study.enqueue_trial({"x": x})
+        study.optimize(objective, n_trials=5)
+        return study.trials[-1].params["x"]
+
+    assert suggest(cls(n_startup_trials=4, seed=42)) == pytest.approx(
+        suggest(optuna.samplers.GPSampler(n_startup_trials=4, seed=42))
+    )
+
+
 def test_constraints_func_forwarding() -> None:
     """Verify constraints_func is accepted and triggers fallback to GPSampler."""
     sampler = GPUCBSampler(beta=2.0, seed=42, constraints_func=lambda t: [0.0])

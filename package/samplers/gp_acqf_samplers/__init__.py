@@ -72,6 +72,13 @@ class _GPAcqfSamplerBase(GPSampler):
         search_space: dict[str, BaseDistribution],
     ) -> dict[str, Any]:
         """Sample parameters using the custom acquisition function."""
+        if (
+            len(study.directions) > 1
+            or self._constraints_func is not None
+            or any(getattr(t, "constraints", None) for t in completed_trials)
+        ):
+            return super()._sample_relative_impl(study, completed_trials, trials, search_space)
+
         internal_search_space = gp_search_space.SearchSpace(search_space)
         normalized_params = internal_search_space.get_normalized_params(completed_trials)
 
@@ -86,12 +93,6 @@ class _GPAcqfSamplerBase(GPSampler):
             != internal_search_space.dim
         ):
             self._gprs_cache_list = None
-
-        n_objectives = standardized_score_vals.shape[-1]
-
-        # For multi-objective or constrained cases, fall back to parent GPSampler.
-        if n_objectives > 1 or self._constraints_func is not None:
-            return super()._sample_relative_impl(study, completed_trials, trials, search_space)
 
         is_categorical = internal_search_space.is_categorical
         cache = self._gprs_cache_list[0] if self._gprs_cache_list is not None else None  # type: ignore[index]

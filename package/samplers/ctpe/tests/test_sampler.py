@@ -38,6 +38,54 @@ def dummy_constraints(trial: FrozenTrial) -> tuple[float]:
     return (0,)
 
 
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires named constraints.")
+@pytest.mark.parametrize("names", [("lower", "upper"), ("0", "1")])
+def test_named_constraints(names: tuple[str, str]) -> None:
+    def constraints(trial: FrozenTrial) -> tuple[float, float]:
+        return 0.3 - trial.params["x"], trial.params["x"] - 0.8
+
+    def run(named: bool, callback: bool) -> list[FrozenTrial]:
+        sampler = cTPESampler(
+            seed=42, n_startup_trials=4, constraints_func=constraints if callback else None
+        )
+        study = optuna.create_study(sampler=sampler)
+        for i in range(12):
+            trial = study.ask()
+            x = trial.suggest_float("x", 0.01, 1.0, log=True)
+            y = trial.suggest_int("y", 0, 6, step=2)
+            z = trial.suggest_categorical("z", [0, 1])
+            if named:
+                items = list(zip(names, (0.3 - x, x - 0.8)))
+                if i % 2:
+                    items.reverse()
+                for name, value in items:
+                    trial.set_constraint(name, value)
+            study.tell(trial, x + y + z)
+        return study.trials
+
+    reference = run(named=False, callback=True)
+    for callback in [False, True]:
+        trials = run(named=True, callback=callback)
+        assert [t.params for t in trials] == [t.params for t in reference]
+        for trial in trials:
+            assert trial.constraints == dict(zip(names, constraints(trial)))
+            assert "constraints" not in trial.system_attrs
+
+
+@pytest.mark.skipif(not hasattr(Trial, "set_constraint"), reason="Requires named constraints.")
+@pytest.mark.parametrize("other_name", [None, "renamed"])
+def test_missing_or_changed_constraint(other_name: str | None) -> None:
+    study = optuna.create_study(sampler=cTPESampler(n_startup_trials=2))
+    for name in ["original", other_name]:
+        trial = study.ask()
+        x = trial.suggest_float("x", 0, 1)
+        if name is not None:
+            trial.set_constraint(name, x)
+        study.tell(trial, x)
+    with pytest.raises(ValueError, match="Trial 1 .*constraint"):
+        study.ask().suggest_float("x", 0, 1)
+
+
 parametrize_sampler = pytest.mark.parametrize(
     "sampler_class",
     [

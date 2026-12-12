@@ -3,7 +3,7 @@ author: Shuhei Watanabe
 title: Robust Bayesian Optimization under Input Noise (VaR, Value at Risk)
 description: This sampler searches for parameters robust to input noise
 tags: [sampler, gp, bo]
-optuna_versions: [4.6.0, 4.8.0, 4.9.0, 5.0.0]
+optuna_versions: [4.6.0, 4.8.0, 4.9.0, 5.0.0, 5.1.0]
 license: MIT License
 ---
 
@@ -22,7 +22,7 @@ To implement this sampler, the author referred to [this paper](https://arxiv.org
   - `independent_sampler`: Sampler used for initial sampling (for the first `n_startup_trials` trials) and for conditional parameters. Defaults to :obj:`None` (a random sampler with the same `seed` is used).
   - `n_startup_trials`: Number of initial trials. Defaults to 10.
   - `deterministic_objective`: Whether the objective function is deterministic or not. If `True`, the sampler will fix the noise variance of the surrogate model to the minimum value (slightly above 0 to ensure numerical stability). Defaults to `False`. Currently, all the objectives will be assume to be deterministic if `True`.
-  - `constraints_func`: An optional function that computes the objective constraints. It must take a `optuna.trial.FrozenTrial` and return the constraints. The return value must be a sequence of `float`. A value strictly larger than 0 means that a constraint is violated. A value equal to or smaller than 0 is considered feasible. If `constraints_func` returns more than one value for a trial, that trial is considered feasible if and only if all values are equal to 0 or smaller. The `constraints_func` will be evaluated after each successful trial. The function won't be called when trials fail or are pruned, but this behavior is subject to change in future releases.
+  - `constraints_func`: Optional callback returning a sequence of constraint values for a `FrozenTrial`. On Optuna 5 and later, you can instead call `trial.set_constraint(name, value)` in the objective. Explicit constraints take precedence over the callback. Use the same constraint names for all completed trials, in any order. A trial is feasible when all values are at most zero.
   - `warn_independent_sampling`: If this is `True`, a warning message is emitted when the value of a parameter is sampled by using an independent sampler, meaning that no GP model is used in the sampling. Note that the parameters of the first trial in a study are always sampled via an independent sampler, so no warning messages are emitted in this case.
   - `uniform_input_noise_rads`: The input noise radiuses for each parameter. For example, when `{"x": 0.1, "y": 0.2}`, the sampler assumes that $\\pm$ 0.1 is acceptable for `x` and $\\pm$ 0.2 is acceptable for `y`.
   - `normal_input_noise_stdevs`: The input noise standard deviations for each parameter. For example, when `{"x": 0.1, "y": 0.2}` is given, the sampler assumes that the input noise of `x` and `y` follows `N(0, 0.1**2)` and `N(0, 0.2**2)`, respectively.
