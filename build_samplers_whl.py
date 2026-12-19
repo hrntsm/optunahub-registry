@@ -27,6 +27,7 @@ TARGET_SAMPLERS = (
     "implicit_natural_gradient",
     "mocma",
     "moead",
+    "morbo",
     "nsgaii_with_initial_trials",
     "pso",
     "restart_cmaes",
@@ -42,7 +43,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "optunahub-samplers"
-version = "1.6.0.dev1"
+version = "1.6.0.dev2"
 description = "Selected samplers from OptunaHub Registry"
 requires-python = ">=3.10"
 license-files = ["LICENSE", "licenses/*.txt"]
@@ -73,7 +74,7 @@ def copy_package(source: Path, target: Path) -> None:
         raise FileNotFoundError(f"Missing sampler package: {source}")
     target.mkdir()
     for item in sorted(source.iterdir()):
-        if item.name in {"tests", "example.py"}:
+        if item.name in {"tests", "example.py"} or item.match("test_*.py"):
             continue
         if item.is_file() and item.suffix == ".py":
             copy_text(item, target / item.name)
