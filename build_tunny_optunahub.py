@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["build==1.6.1", "setuptools==84.2.1", "wheel==0.48.0"]
 # ///
-"""Build the selected registry samplers with `uv run --script build_samplers_whl.py`."""
+"""Build the Tunny OptunaHub wheel with `uv run --script build_tunny_optunahub.py`."""
 
 from __future__ import annotations
 
@@ -42,9 +42,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "optunahub-samplers"
-version = "1.6.0.dev2"
-description = "Selected samplers from OptunaHub Registry"
+name = "tunny-optunahub"
+version = "1.6.0.dev3"
+description = "Selected samplers and callbacks from the OptunaHub Registry"
 requires-python = ">=3.10"
 license-files = ["LICENSE", "licenses/*.txt"]
 dependencies = [
@@ -60,7 +60,7 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["optunahub_samplers*"]
+include = ["tunny_optunahub*"]
 namespaces = false
 """
 
@@ -71,7 +71,7 @@ def copy_text(source: Path, target: Path) -> None:
 
 def copy_package(source: Path, target: Path) -> None:
     if not (source / "__init__.py").is_file():
-        raise FileNotFoundError(f"Missing sampler package: {source}")
+        raise FileNotFoundError(f"Missing registry package: {source}")
     target.mkdir()
     for item in sorted(source.iterdir()):
         if item.name in {"tests", "example.py"} or item.match("test_*.py"):
@@ -83,23 +83,27 @@ def copy_package(source: Path, target: Path) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="optunahub_samplers_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="tunny_optunahub_") as tmp:
         project = Path(tmp)
         (project / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
         # Deflate output varies across Python builds. The distribution ZIP compresses the wheel.
         (project / "setup.cfg").write_text(
             "[bdist_wheel]\ncompression = stored\n", encoding="utf-8"
         )
-        package = project / "optunahub_samplers"
+        package = project / "tunny_optunahub"
         package.mkdir()
         (package / "__init__.py").touch()
         licenses = project / "licenses"
         licenses.mkdir()
         copy_text(ROOT / "LICENSE", project / "LICENSE")
-        for name in TARGET_SAMPLERS:
-            source = ROOT / "package" / "samplers" / name
-            copy_package(source, package / name)
-            copy_text(source / "LICENSE", licenses / f"{name}.txt")
+        for category, names in (("samplers", TARGET_SAMPLERS), ("callbacks", ("terminator",))):
+            group = package / category
+            group.mkdir()
+            (group / "__init__.py").touch()
+            for name in names:
+                source = ROOT / "package" / category / name
+                copy_package(source, group / name)
+                copy_text(source / "LICENSE", licenses / f"{name}.txt")
 
         # Archive timestamps must not depend on the checkout or temporary file creation time.
         subprocess.run(
