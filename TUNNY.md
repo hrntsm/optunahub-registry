@@ -6,14 +6,14 @@ Build from the root of `whl-for-tunny` with Python 3.10 or later.
 uv run --script build_tunny_optunahub.py
 ```
 
-The third development build for Tunny 1.6.0 packages the 20 samplers in `TARGET_SAMPLERS` and [Terminator](package/callbacks/terminator/README.md) in `dist/tunny_optunahub-1.6.0.dev3-py3-none-any.whl`. Import samplers from `tunny_optunahub.samplers` and the early stopping evaluators from `tunny_optunahub.callbacks.terminator`. It requires every selected package and its license. It excludes examples, tests and bytecode. The build tools and archive timestamps are pinned for repeat builds. The script normalizes source and license line endings and stores the files without compression. This prevents differences between zlib versions from changing the wheel hash. The downstream distribution ZIP provides compression.
+The Tunny 1.6.0 wheel packages the 20 samplers in `TARGET_SAMPLERS` and [Terminator](package/callbacks/terminator/README.md) in `dist/tunny_optunahub-1.6.0-py3-none-any.whl`. Import samplers from `tunny_optunahub.samplers` and the early stopping evaluators from `tunny_optunahub.callbacks.terminator`. It requires every selected package and its license. It excludes examples, tests and bytecode. The build tools and archive timestamps are pinned for repeat builds. The script normalizes source and license line endings and stores the files without compression. This prevents differences between zlib versions from changing the wheel hash. The downstream distribution ZIP provides compression.
 
 ## Source and scope
 
 - The registry base is OptunaHub `45d047e`. It includes the AutoSampler cache fix after `e08a2d5`.
 - `ga-samplers-optuna-v51` at `32cbcc1` supplies the four GA samplers. A complete initial population of size N allows the next trial to use generation 1. NSGA-II uses Optuna's parent selection. Use the same fixed seed when resuming MOEA/D with three or more objectives to reproduce its neighborhood.
 - `codex/named-constraints-optuna-51` at `1fc7707` adds support for Optuna trial constraints to AutoSampler, c-TPE, the GP acquisition functions, CARBO and Robust GP. Keep algorithm changes on registry branches so they can be contributed upstream.
-- The second build added [MORBO](package/samplers/morbo/README.md) for fixed numeric spaces with multiple objectives and optional named constraints. Use Optuna 5.1.0 for its private ranking and hypervolume APIs.
+- The wheel includes [MORBO](package/samplers/morbo/README.md) for fixed numeric spaces with multiple objectives and optional named constraints. Use Optuna 5.1.0 for its private ranking and hypervolume APIs.
 - The wheel branch selects and packages modules. It includes `gp_acqf_samplers`, which was present in the 1.5.0 wheel but missing from the previous build script.
 
 ## Integration checks
