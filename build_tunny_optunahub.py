@@ -43,7 +43,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tunny-optunahub"
-version = "1.6.0.dev3"
+version = "1.6.0"
 description = "Selected samplers and callbacks from the OptunaHub Registry"
 requires-python = ">=3.10"
 license-files = ["LICENSE", "licenses/*.txt"]
